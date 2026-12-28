@@ -1,5 +1,26 @@
 # Contributing
 
+## Branch workflow
+
+All development happens on the single reusable `feature/emr-readme-context` branch.
+Synchronize it with the latest `dev` before starting work. Do not create additional
+feature branches unless the repository owner explicitly requests them. Merge
+verified feature work into `dev`. The repository owner handles the final merge
+from `dev` into `main`.
+
+```bash
+git fetch origin
+git switch feature/emr-readme-context
+git pull --ff-only origin feature/emr-readme-context
+git merge origin/dev
+```
+
+Push your feature branch and target `dev` for integration. Keep `main` reserved for
+owner-managed releases. CI runs on feature and dev pushes as well as pull requests;
+documentation deployment remains tied to `main`.
+
+## Development checks
+
 Use Python 3.10–3.12 and install with `python -m pip install -e '.[dev,docs]'`.
 Run `pytest`, `ruff check .`, `ruff format --check .`,
 `mypy --strict src/fhir_derm_pa`, `mkdocs build --strict`, and `python -m build`.
