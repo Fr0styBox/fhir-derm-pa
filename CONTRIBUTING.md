@@ -1,5 +1,8 @@
 # Contributing
 
+Join the [Discord community](https://discord.gg/DfKbAwmNG) to discuss ideas, ask
+questions and coordinate contributions.
+
 ## Branch workflow
 
 All development happens on the single reusable `feature/emr-readme-context` branch.
