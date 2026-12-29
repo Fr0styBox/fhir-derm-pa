@@ -231,6 +231,11 @@ Read the [documentation](https://cnusrini.github.io/fhir-derm-pa/),
 [business requirements](REQUIREMENTS.md), and
 [contribution guide](CONTRIBUTING.md).
 
+## Community and collaboration
+
+Join the [Discord community](https://discord.gg/DfKbAwmNG) to ask questions, share
+ideas, discuss integrations and collaborate on contributions.
+
 ## Development
 
 ```bash
