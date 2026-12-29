@@ -12,6 +12,25 @@ Version **0.1.0** is an initial developer release. Outputs support preparation a
 review; they are not payer approvals or treatment recommendations. Claim/Coverage
 examples do not assert Da Vinci PAS profile conformance.
 
+## Start here
+
+**[Read the full documentation](https://cnusrini.github.io/fhir-derm-pa/)** for
+FHIR bundles, terminology checks, policy authoring, privacy guidance and the API
+reference. Use this README as the starting point for setup, usage and development.
+
+| I want to… | Start here |
+| --- | --- |
+| Understand the problem and business needs | [Why a pre-flight check helps](#why-a-pre-flight-check-helps) · [Business requirements](REQUIREMENTS.md) |
+| Set up the project locally | [Installation and environment setup](#install-from-source) |
+| Run an example or execute commands | [Quickstart](#five-line-quickstart) · [CLI commands](#cli) |
+| Run tests or contribute changes | [Development checks](#development) · [Contribution guide](CONTRIBUTING.md) |
+| Find my way around the code | [Repository structure](#repository-structure) · [Architecture](#architecture) |
+| Use the Python library | [API reference](https://cnusrini.github.io/fhir-derm-pa/api_reference/) |
+| Write a readiness policy | [Policy authoring guide](https://cnusrini.github.io/fhir-derm-pa/policy_authoring/) |
+| Understand supported formats and validation | [FHIR bundles](https://cnusrini.github.io/fhir-derm-pa/fhir_bundle_spec/) · [Terminology checks](https://cnusrini.github.io/fhir-derm-pa/ontology_validation/) |
+| Review privacy handling | [Privacy projection guide](https://cnusrini.github.io/fhir-derm-pa/anonymization/) |
+| Ask questions, collaborate or report a problem | [Discord](https://discord.gg/DfKbAwmNG) · [GitHub issues](https://github.com/cnusrini/fhir-derm-pa/issues) |
+
 ## Why a pre-flight check helps
 
 **Before:** A clinic submits a specialty-medication request, then discovers during
@@ -227,16 +246,15 @@ fhir-derm-pa/
   and consequently loses readiness evidence. It is **not automatic HIPAA Safe Harbor
   certification**. Human review and an actual-knowledge assessment remain necessary.
 
-Read the [documentation](https://cnusrini.github.io/fhir-derm-pa/),
-[business requirements](REQUIREMENTS.md), and
-[contribution guide](CONTRIBUTING.md).
-
 ## Community and collaboration
 
 Join the [Discord community](https://discord.gg/DfKbAwmNG) to ask questions, share
 ideas, discuss integrations and collaborate on contributions.
 
 ## Development
+
+After completing the [installation steps](#install-from-source), run these checks
+from the repository root with the project environment activated:
 
 ```bash
 pytest                         # includes branch coverage and a >=95% gate
