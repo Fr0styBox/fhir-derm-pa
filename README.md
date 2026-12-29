@@ -190,7 +190,7 @@ fhir-derm-pa/
 ├── CODE_OF_CONDUCT.md
 ├── LICENSE                        # Apache-2.0
 ├── NOTICE                         # Third-party schema attribution
-├── REQUIREMENTS.md
+├── REQUIREMENTS.md                # Business needs and acceptance criteria
 ├── README.md
 ├── mkdocs.yml
 └── pyproject.toml                 # Packaging, dependencies and quality-check settings
@@ -228,8 +228,13 @@ fhir-derm-pa/
   certification**. Human review and an actual-knowledge assessment remain necessary.
 
 Read the [documentation](https://cnusrini.github.io/fhir-derm-pa/),
-[requirements and implementation decisions](REQUIREMENTS.md), and
+[business requirements](REQUIREMENTS.md), and
 [contribution guide](CONTRIBUTING.md).
+
+## Community and collaboration
+
+Join the [Discord community](https://discord.gg/DfKbAwmNG) to ask questions, share
+ideas, discuss integrations and collaborate on contributions.
 
 ## Development
 
