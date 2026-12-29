@@ -1,174 +1,304 @@
-# `fhir-derm-pa` — Detailed Software Requirements & Architecture Specification
+# fhir-derm-pa — Business Requirements
 
-**Package Name:** `fhir-derm-pa`<br>
-**Repository:** `cnusrini/fhir-derm-pa`<br>
-**Version Target:** `v0.1.0` (Initial Public Release)<br>
-**Primary Domain:** Healthcare Interoperability / HL7 FHIR R4 & R5 / Clinical Decision Support<br>
-**Runtime Stack:** Python 3.10–3.12, `fhir.resources`, Pydantic v2, PyYAML, Typer, Rich<br>
-**License:** Apache License 2.0 (`SPDX-License-Identifier: Apache-2.0`)<br>
-**Repository Visibility:** **Public**
+## 1. Business purpose
 
----
+Dermatology clinics and specialty pharmacy teams need to identify incomplete or
+inconsistent prior-authorization evidence before sending a medication request to
+an insurer. Missing severity measurements, unclear treatment histories and coding
+errors can lead to repeated chart review, avoidable resubmissions and delays in
+access to treatment.
 
-## 1. Project Overview & Problem Motivation
+The business needs a local readiness check that helps staff understand what is
+supported by the patient's record, what still needs attention and what has not
+been verified. Relevant clinical information should also be available in a
+structured form that an approved downstream workflow can use.
 
-### 1.1 Executive Summary
+These requirements describe business expectations. They do not state that every
+capability is available in the initial release. Current availability and
+integration limitations are explained in the [README](README.md).
 
-`fhir-derm-pa` is a lightweight, offline Python library that compiles structured dermatology and specialty pharmacy clinical records into validated **HL7 FHIR R4/R5 `Bundle` resources**, enforces **cross-terminology semantic validation** (RxNorm, SNOMED CT, ICD-10-CM, LOINC, and UCUM), and evaluates **declarative YAML step-therapy policy graphs** before electronic prior authorization (ePA) transmission.
+## 2. Intended users and their needs
 
-### 1.2 Statement of Need
+| User | Business need |
+| --- | --- |
+| Dermatologist | Understand which clinical facts need documentation before a specialty medication request proceeds. |
+| Nurse or prior-authorization coordinator | Identify missing evidence, resolve chart gaps and avoid submitting an incomplete request. |
+| Specialty pharmacy team | Review documented diagnoses, requested medication and prior treatment outcomes consistently. |
+| Clinical policy reviewer | Confirm that each readiness check reflects the intended policy and distinguish examples from approved requirements. |
+| Clinic manager | Understand where rework occurs and assess whether readiness checks improve the preparation process. |
+| Privacy reviewer | Assess whether a proposed information-sharing copy contains identifying or unnecessary patient information. |
 
-Modern healthcare interoperability standards—including **HL7 FHIR R4/R5** and the **HL7 Da Vinci Prior Authorization Support (PAS) / Documentation Templates and Rules (DTR)** Implementation Guides—require clinical systems and payers to exchange structured `Bundle` payloads (`Patient`, `Condition`, `MedicationRequest`, `Observation`, `MedicationStatement`) when coordinating specialty medications. In dermatology and specialty pharmacy, assembling compliant FHIR bundles for high-cost biologics and JAK inhibitors (e.g., dupilumab, risankizumab, secukinumab, upadacitinib) introduces three recurring bottlenecks:
+Nontechnical users should be able to understand the purpose, findings and limits
+of a readiness report without reading software code.
 
-1. **Structural vs. Semantic Validation Gap:** Generic FHIR validators check JSON syntax and cardinality but do not verify whether medication codes resolve to active **RxNorm** concepts, diagnosis codes map to valid **SNOMED CT / ICD-10-CM** dermatology hierarchies, or severity scores (`PASI`, `EASI`, `IGA`, `BSA %`) use valid **LOINC** codes and **UCUM** units.
-2. **Fragmented Step-Therapy Prerequisite Checks:** Payers enforce multi-step clinical rules (such as documented treatment failure across specific topical corticosteroid potency classes, phototherapy trials, minimum trial durations, and minimum body surface area thresholds) buried in unstructured PDF policies.
-3. **Privacy & Reproducibility Friction in Clinical Audits:** Evaluating prior-authorization readiness across retrospective clinic cohorts requires a local privacy projection and human de-identification review and 100% synthetic test fixtures so clinical workflows can be benchmarked without exposing Protected Health Information (PHI).
+## 3. Desired business outcomes
 
-`fhir-derm-pa` solves all three challenges with a deterministic, zero-network Python compiler, semantic terminology validator, and declarative YAML policy engine.
+- Identify missing or conflicting evidence while staff can still correct the record.
+- Reduce avoidable preparation errors and repeated requests for chart information.
+- Apply the same agreed policy consistently to equivalent patient evidence.
+- Make every readiness finding understandable and traceable to its supporting facts.
+- Keep patient information within the clinic's approved local environment during checks.
+- Support structured information exchange with approved partner workflows.
+- Demonstrate and evaluate the process using entirely invented patient examples.
 
----
+These are intended outcomes, not claims of measured improvements. Clinical,
+operational and privacy review are required before live use.
 
-## 2. Engineering & Open-Source Quality Standards
+## 4. Scope
 
-To ensure high code quality, reproducibility, and effortless external adoption, the repository must enforce every standard below from `v0.1.0` onward:
+### Initial evaluation scope
 
-- [ ] **Per-File SPDX License Headers:** Root `LICENSE` (`Apache-2.0`) plus `# SPDX-License-Identifier: Apache-2.0` at the top of **every `.py` source, benchmark, and test file**.
-- [ ] **Multi-Platform Linux CI & Near-100% Coverage:** `.github/workflows/ci.yml` executes `pytest --cov=fhir_derm_pa` on **Ubuntu Linux** (plus macOS/Windows matrix checks) across Python `3.10`, `3.11`, and `3.12`, enforcing **`>= 95%` test coverage**.
-- [ ] **Strict Static Typing & Linting:** 100% type-annotated public API passing `mypy --strict src/fhir_derm_pa`, `ruff check .`, and `ruff format --check .` with zero warnings.
-- [ ] **Hosted Online Documentation Website:** Publicly hosted documentation site (`docs/` + `mkdocs.yml`) deployed via GitHub Pages covering installation, FHIR R4/R5 bundle profiles, ontology validation rules, YAML policy authoring, and full API reference.
-- [ ] **100% Synthetic & Public-Safe Offline Fixtures:** `data/sample/` contains synthetic Synthea-style FHIR bundles so `pytest` and quickstart scripts execute offline in `< 5 seconds` with zero PHI or external terminology server dependencies.
-- [ ] **Clean Source Distribution Packaging:** `python -m build` produces clean `.whl` and `.tar.gz` archives stripped of `.git`, `.DS_Store`, `._*`, or temporary artifacts.
+The initial evaluation focuses on psoriasis and atopic dermatitis examples using
+structured diagnoses, severity measurements, completed treatment trials and a
+requested medication. It covers readiness findings, supported coding and data
+quality checks, preparation of structured clinical records, and copies intended
+for privacy review.
 
----
+Example policies and patient records are for demonstration. A clinical policy
+reviewer must approve the applicable requirements and their interpretation before
+any real-world use. The service must make unsupported or unverified checks visible.
 
-## 3. Repository Directory Structure
+### Future business needs
 
-```text
-fhir-derm-pa/
-├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   │   ├── bug_report.md
-│   │   ├── feature_request.md
-│   │   ├── good_first_issue.md
-│   │   └── policy_template_request.md
-│   └── workflows/
-│       ├── ci.yml                    # Linux/macOS/Win matrix pytest + coverage (>=95%) + ruff + mypy
-│       └── docs.yml                  # Auto-deploy MkDocs Material site to GitHub Pages
-├── data/
-│   └── sample/                       # 100% synthetic Synthea-style FHIR bundles (zero PHI)
-│       ├── synthetic_psoriasis_bundle.json
-│       └── synthetic_atopic_derm_bundle.json
-├── policies/
-│   ├── psoriasis_il17_il23_step_therapy.yaml
-│   └── atopic_dermatitis_biologic_step_therapy.yaml
-├── docs/
-│   ├── index.md                      # Hero overview, pip install & 5-line quickstart
-│   ├── fhir_bundle_spec.md           # Supported FHIR R4/R5 profiles & Da Vinci PAS alignment
-│   ├── ontology_validation.md        # RxNorm, SNOMED CT, ICD-10-CM, LOINC & UCUM checks
-│   ├── policy_authoring.md           # How to write declarative YAML step-therapy rule graphs
-│   ├── anonymization.md              # Privacy projection limitations and human review guide
-│   └── api_reference.md              # Auto-generated mkdocstrings API reference
-├── paper/
-│   ├── paper.md                      # Concise software manuscript (750–1,750 words)
-│   ├── paper.bib                     # BibTeX citations (HL7 FHIR, Da Vinci PAS, RxNorm, SNOMED CT)
-│   └── figures/
-│       └── bundle_validation_pipeline.png
-├── src/
-│   └── fhir_derm_pa/
-│       ├── __init__.py               # Public API exports (BundleBuilder, SemanticValidator, PolicyEngine)
-│       ├── anonymizer.py             # Conservative allowlist privacy projection for human review
-│       ├── builder.py                # Compiles Patient, Condition, MedicationRequest & Obs Bundles
-│       ├── cli.py                    # Typer CLI (build-bundle, validate, evaluate-policy, anonymize)
-│       ├── exceptions.py             # Custom FHIR schema, terminology & policy evaluation exceptions
-│       ├── models.py                 # Pydantic v2 models (ClinicalCaseInput, ValidationReport, AuditVerdict)
-│       ├── step_therapy.py           # Declarative YAML policy graph & prerequisite evaluator
-│       └── validator.py              # Structural FHIR R4/R5 + RxNorm/SNOMED/LOINC/UCUM validator
-├── tests/
-│   ├── conftest.py                   # Shared synthetic patient, bundle & YAML policy fixtures
-│   ├── test_anonymizer.py
-│   ├── test_builder.py
-│   ├── test_cli.py
-│   ├── test_step_therapy.py
-│   └── test_validator.py
-├── CODE_OF_CONDUCT.md                # Contributor Covenant v2.1
-├── CONTRIBUTING.md                   # Dev setup, ruff/mypy/pytest instructions & PR guide
-├── LICENSE                           # Apache License 2.0
-├── mkdocs.yml                        # MkDocs Material + mkdocstrings config
-├── pyproject.toml                    # Hatchling build config, dependencies, Ruff & Pytest settings
-├── README.md                         # Hero description, badges, quickstart & architecture table
-└── REQUIREMENTS.md                   # Detailed software requirements specification
-```
+The following capabilities require separate definition, implementation and review:
 
----
+- Direct use within an EMR prescribing screen, including a readiness badge.
+- Laboratory prerequisites, including test-result interpretation and screening recency.
+- Automatic completion of insurer questionnaires and supporting forms.
+- Direct electronic transmission to an insurer or authorization service.
+- Additional indications, medications and reviewed policy examples.
+- A browser interface for staff who do not use technical tools.
 
-## 4. Detailed Functional Requirements
+### Decision boundaries
 
-### 4.1 HL7 FHIR R4/R5 Bundle Compiler (`builder.py` & `models.py`)
+A readiness finding is not an insurer approval, a coverage guarantee, a treatment
+recommendation or permission to prescribe. Readiness checks must not replace
+clinical judgment or claim to verify requirements outside their declared scope.
+A privacy-review copy must not be described as automatically safe to share.
 
-- **FR-01 (Structured Clinical Input Schema — `fhir_derm_pa.models`):**
-  - Define strict Pydantic v2 models (`ClinicalCaseInput`, `DiagnosisEntry`, `SeverityObservation`, `PriorMedicationTrial`, `RequestedTherapy`) accepting normalized clinical facts (compatible with upstream outputs from `derm-rx` and `sig-seq2seq`).
-- **FR-02 (FHIR R4/R5 `Bundle` Compilation — `fhir_derm_pa.builder`):**
-  - Construct valid HL7 FHIR `collection` and `message` `Bundle` JSON payloads linking:
-    - `Patient` (demographics and synthetic/hashed identifier).
-    - `Condition` (active dermatologic diagnosis coded with SNOMED CT and/or ICD-10-CM).
-    - `Observation` (quantitative severity scores—`PASI`, `EASI`, `IGA`, and `BSA %`—coded with local metric identifiers or caller-reviewed LOINC bindings, and UCUM units).
-    - `MedicationStatement` (historical prior-therapy trials including RxNorm codes, start/end dates, duration in days, and documented failure/intolerance status).
-    - `MedicationRequest` (requested specialty biologic or targeted therapy with structured `dosageInstruction`).
-    - `Claim` / `Coverage` stubs aligned with HL7 Da Vinci Prior Authorization Support (PAS) profiles.
+## 5. Business requirements
 
-### 4.2 Semantic Ontology & Terminology Validator (`validator.py`)
+### BR-01 — Keep the patient's evidence together
 
-- **FR-03 (Structural + Semantic Validation Engine — `fhir_derm_pa.validator`):**
-  - Validate structural FHIR R4/R5 resource compliance alongside deterministic terminology checks:
-    - **Medication Bindings:** Verify `MedicationRequest` and `MedicationStatement` codes use valid RxNorm system URIs (`http://www.nlm.nih.gov/research/umls/rxnorm`) and optionally resolve against a local `rx-arrow` / `derm-rx` Parquet bundle to confirm active status and topical potency class.
-    - **Diagnosis Bindings:** Verify `Condition` codes match valid SNOMED CT (`http://snomed.info/sct`) or ICD-10-CM (`http://hl7.org/fhir/sid/icd-10-cm`) code formats and expected dermatology value sets.
-    - **Observation & Unit Bindings:** Verify `Observation` severity metrics use explicit local codes or caller-reviewed LOINC bindings (`http://loinc.org`) and exact UCUM units (`%` for Body Surface Area, `{score}` for PASI/EASI/IGA) within clinically valid score ranges (`PASI: 0–72`, `EASI: 0–72`, `IGA: 0–4`, `BSA: 0–100%`).
+The service must associate each assessment with one patient's supplied record and
+one requested medication. Diagnoses, severity measurements and treatment histories
+must remain linked to that patient. Evidence from different patients must not be
+combined into a single readiness finding.
 
-### 4.3 Declarative Step-Therapy Engine (`step_therapy.py`)
+### BR-02 — Use an explicit assessment date
 
-- **FR-04:** Load versioned, illustrative YAML policy graphs with named `all`, `any`, `diagnosis`, `severity` and `trial` nodes. Reject duplicate keys, aliases, executable tags, unknown fields, cycles, missing or unreachable nodes. Limit files to 128 KiB and graphs to 128 nodes.
-- Evaluate each node once, including shared subgraphs, with `pass`, `fail` or `unknown` evidence states. Root outcomes map to `ready`, `not_ready`, `insufficient_data`; invalid imported bundles or unusable normalization evidence produce `invalid`.
-- Severity uses the latest measurement on or before the explicit evaluation date. Same-day conflicts and stale measurements are unknown. Trial predicates count distinct RxNorm medications with qualifying class, outcome and elapsed duration; repeated entries do not inflate counts. End dates are exclusive.
-- Emit policy ID/version, node results and validation diagnostics. Example policies are invented, not authoritative payer policies or clinical recommendations.
+The assessment must state the date against which evidence is evaluated. Future-dated
+facts must not qualify as completed evidence. Repeating an assessment with the same
+facts, policy and assessment date must produce the same business outcome.
 
-### 4.4 Privacy Projection (`anonymizer.py`)
+### BR-03 — Assess diagnosis and severity evidence
 
-- **FR-05:** Reconstruct an allowlist of coded clinical fields under new random IDs and rewritten subject references. Drop all dates, demographics, identifiers, narratives, attachments, dosage, extensions, unknown fields and administrative stubs. Return no source mapping or hash.
-- Preserve base-resource structure where possible, while clearly documenting that removed dates and trial metadata destroy readiness evidence. Export medication orders as draft proposals and condition status as unknown.
-- Do not claim automatic HIPAA Safe Harbor compliance. Coded patterns can remain identifying; human review and an actual-knowledge assessment are required before sharing.
+The service must check whether the documented diagnosis and supported severity
+measurements meet the configured prerequisites. Examples of severity measures
+include affected body surface area, PASI, EASI and IGA.
 
-### 4.5 Command-Line Interface (`cli.py`)
+Measurements must include sufficient context to identify the scale, value, unit
+and measurement date. Unsupported scales, implausible values or inconsistent
+units must be flagged rather than silently accepted or interpreted as satisfied.
 
-- **FR-06:** Provide `build-bundle`, `validate`, `evaluate-policy`, and `anonymize` commands over local JSON files, with explicit R4/R5 selection and optional output paths.
-- Write machine-readable JSON to stdout, diagnostics to stderr. Exit 0 for success/ready, 1 for invalid reports or non-ready verdicts, and 2 for input, configuration or I/O errors. Avoid echoing clinical input in validation errors.
+### BR-04 — Assess prior treatment evidence
 
-### 4.6 Reproducible Examples
+When a policy requires prior treatment, the assessment must consider the treatment
+identity, asserted treatment class, start and end dates, duration and documented
+outcome. Failure, intolerance, success and an unknown outcome must remain distinct.
 
-- **FR-07:** Ship entirely invented psoriasis and atopic dermatitis normalized cases plus generated R4 and R5 bundles. Provide a deterministic regeneration script and offline positive, negative and missing-evidence tests. Example dosage values are not prescribing instructions.
+A requirement for multiple treatments must count distinct medications. Duplicate
+records for one medication must not satisfy a multiple-medication requirement.
+The duration convention must be clear to reviewers; the initial evaluation uses
+elapsed days between the start and end dates, excluding the end date.
 
-## 5. Acceptance Criteria and Scope Decisions
+The service must not infer adherence, failure or medication potency from missing
+information. Where class information has not been independently checked, that
+limitation must be visible.
 
-The original supplied text omitted the remainder of Section 4, Section 5 and part of Section 6. Sections 4.3–5 record implementation decisions made for v0.1.0 rather than reconstructed source text.
+### BR-05 — Apply the selected policy consistently
 
-1. `pytest` must pass offline, with socket connections blocked and branch-inclusive coverage >=95%. The small fixture suite should execute in under five seconds excluding dependency installation.
-2. `ruff check .`, `ruff format --check .`, and `mypy --strict src/fhir_derm_pa` must pass. Every Python source/test/script has an Apache-2.0 SPDX header.
-3. `python -m build` produces one wheel and one source archive, including the offline R4 schema and third-party NOTICE, with no cache, Git, bytecode or OS junk. A wheel installation must run the CLI outside the checkout.
-4. CI covers Ubuntu, macOS and Windows on Python 3.10–3.12. MkDocs builds strictly and the docs workflow deploys through GitHub Pages after repository configuration.
-5. R4 uses the published, bundled HL7 4.0.1 JSON Schema; R5 uses `fhir.resources`. R4B is not relabeled R4. Full FHIRPath invariants, IG validation and PAS/DTR submission conformance are outside v0.1.0.
-6. Canonical terminology URIs supersede the shortened domains in the supplied draft. RxNorm active status requires an explicit local catalog. The diagnosis allowlist is a demonstration subset, not a full ontology. No unverified LOINC mappings are invented; local severity codes produce visible warnings. Reviewed mappings can be passed to the Python builder and validator.
-7. Parquet/direct upstream adapters, PyPI publication, DTR population and a browser sandbox remain later milestones. The initial manuscript is a factual draft without a claimed clinical study or archival DOI.
-8. The privacy helper is a conservative projection, not a guarantee of de-identification. No runtime operation performs network access.
+The assessment must identify the policy and its version. It must support situations
+where all prerequisites are required and situations where one of several
+alternatives is sufficient. Requested medications outside a policy's declared
+scope must not be reported as ready under that policy.
 
-## 6. Community Contribution Ideas
+Ambiguous, contradictory or unusable policy definitions must be rejected for
+review. Example thresholds must not be presented as an insurer's actual policy.
 
-- **[good first issue] Additional Specialty Policy Templates (`policies/`):** Contribute declarative YAML step-therapy rule templates for hidradenitis suppurativa, alopecia areata, and vitiligo targeted therapies.
-- **[enhancement] HL7 Da Vinci DTR QuestionnaireResponse Auto-Populator:** Automatically map Observation (PASI/EASI/BSA) and MedicationStatement entries from a Bundle into pre-filled FHIR QuestionnaireResponse payloads.
-- **[enhancement] Direct derm-rx & sig-seq2seq Pipeline Adapter:** Add a convenience connector allowing ClinicalCaseInput to ingest parsed SigInstruction and topical potency objects directly from sig-seq2seq and derm-rx.
-- **[demo] SMART on FHIR / Streamlit Sandbox App:** Build a zero-setup browser sandbox where users load synthetic patient bundles and inspect FHIR validation diagnostics and step-therapy readiness verdicts interactively.
+### BR-06 — Handle missing, stale and conflicting evidence explicitly
 
-## 7. Phased Development Milestones
+Missing evidence must not count as a satisfied prerequisite. The assessment must
+also distinguish missing information from evidence that clearly fails a condition.
 
-1. **v0.1.0 (Initial Public Release):** Initialize public repository (`cnusrini/fhir-derm-pa`) with folder layout, `REQUIREMENTS.md`, Apache-2.0 license (per-file SPDX headers), `models.py`, `builder.py`, `validator.py`, `step_therapy.py`, synthetic psoriasis/atopic dermatitis bundles, pytest CI (`>= 95%` coverage), and MkDocs site.
-2. **v0.2.0 (rx-arrow / derm-rx Integration & PyPI Release):** Connect optional local RxNorm/potency validation hooks, expand YAML policy library, and publish `fhir-derm-pa` on PyPI.
-3. **v0.3.0 (Da Vinci DTR Adapter & Community Adoption):** Add QuestionnaireResponse auto-population, onboard external PRs via good first issue tickets, and deploy interactive Streamlit sandbox.
-4. **v1.0.0 (Archival Release & Software Manuscript):** Finalize software manuscript (`paper/paper.md`), archive release on Zenodo with DOI, and publish reproducible benchmark artifacts.
+For severity checks, the latest eligible measurement must be used. Conflicting
+values on the same latest date, or evidence older than the configured recency
+limit, must be reported as insufficient evidence. An earlier favorable measurement
+must not override a later eligible measurement that fails the condition.
+
+### BR-07 — Communicate a clear readiness outcome
+
+Each assessment must distinguish the following outcomes:
+
+| Outcome | Business meaning |
+| --- | --- |
+| Ready | All prerequisites in the selected assessment are satisfied by the supplied evidence. |
+| Not ready | Available evidence shows that one or more required conditions are not satisfied. |
+| Insufficient information | Missing, stale, conflicting or unresolved evidence prevents a conclusion. |
+| Assessment cannot be completed | The supplied record is invalid, unsupported or lacks information necessary for a reliable assessment. |
+
+A ready outcome must retain any warnings about unverified information. It must
+never imply that all possible insurer submission requirements have been checked.
+
+### BR-08 — Explain findings for review and follow-up
+
+The report must identify the policy version, the checks performed, their outcomes
+and the reasons staff need to review them. Business users should be able to
+understand which prerequisite needs attention and whether to correct a record,
+obtain evidence or seek policy review.
+
+Findings must be available for retention alongside the clinic's assessment record.
+A changed outcome must be explainable by changed evidence, policy or assessment
+date. The service must not imply that a staff member has completed a correction
+merely because a report was generated.
+
+### BR-09 — Make coding checks and their limits visible
+
+The assessment must identify supported issues with medication, diagnosis and
+severity coding and measurement units. It must distinguish basic data-format
+checks from confirmation against an approved terminology source.
+
+Unverified medication status, unsupported diagnoses or unreviewed measurement
+mappings must not be presented as confirmed clinical facts. The service must
+state the scope and limitations of any terminology information used for a check.
+
+### BR-10 — Prepare clinical information for downstream use
+
+The service must prepare linked clinical information covering the patient,
+diagnoses, severity, prior treatments and requested medication in an
+industry-recognized structured healthcare format. HL7 FHIR R4 and R5 are the
+exchange standards needed for the initial integration context.
+
+The prepared information must be checked for supported structural and content
+requirements. Creating a structured record must not be represented as successful
+insurer submission or proof that a partner's complete submission requirements
+have been met.
+
+### BR-11 — Protect patient information during local assessment
+
+Clinical preparation and readiness checks must run within the approved local
+environment without sending patient information to external cloud APIs or online
+terminology services. Any future outbound submission must be a separately
+approved workflow with an identified recipient and purpose.
+
+Public demonstrations, examples and shared issue reports must use entirely
+invented patient information. Operational error messages must not unnecessarily
+disclose patient details.
+
+### BR-12 — Support privacy review without changing the source record
+
+The service must support preparation of a reduced-information copy for human
+privacy review. The original record must remain unchanged. Identifiers, dates,
+free text and unsupported content must be excluded from that copy rather than
+assumed safe.
+
+The reviewer must be told what information was removed, what coded clinical
+information remains and how those omissions affect further use. Removing dates
+and treatment details can make the copy unsuitable for another readiness check.
+The service must not guarantee that remaining information cannot identify a
+person or that sharing is automatically compliant with privacy requirements.
+
+### BR-13 — Provide understandable examples and guidance
+
+Business users must have plain-language explanations of the workflow, sample
+findings and the meaning of each outcome. Examples must include complete,
+incomplete and invalid records. Guidance must distinguish available capabilities
+from proposed integrations and illustrative policies from reviewed requirements.
+
+## 6. Illustrative business journey
+
+A clinic is preparing a specialty medication request for an invented patient with
+plaque psoriasis. For this example only, its reviewed policy requires diagnosis
+evidence, a qualifying severity measurement and documented failure of two distinct
+prior treatments for a minimum duration.
+
+1. The coordinator gathers the diagnosis, latest severity measurement, prior
+   treatments and requested medication from the patient's record.
+2. The clinic selects the policy and assessment date.
+3. The assessment checks the supported prerequisites and identifies any failed,
+   missing, stale or conflicting evidence.
+4. Staff review the findings and correct or supplement the source record where
+   appropriate, without inventing a clinical fact to satisfy a condition.
+5. The assessment is repeated against the updated evidence. Satisfied configured
+   prerequisites produce a ready outcome, while remaining warnings stay visible.
+6. The clinic follows its separately approved review and submission process.
+
+This example specifies a preparation workflow, not a universal coverage policy.
+Any additional requirement, such as a laboratory screening result, must be
+explicitly supported and reviewed before it can be assessed.
+
+## 7. Business acceptance criteria
+
+Business acceptance must use agreed, entirely invented scenarios. Each scenario
+must identify its policy, assessment date, evidence and expected outcome.
+
+| Scenario | Expected result |
+| --- | --- |
+| All configured prerequisites have sufficient qualifying evidence | Ready, with any unverified-information warnings retained. |
+| A required severity measurement is absent | Insufficient information; the missing prerequisite is identified. |
+| The latest eligible severity measurement is below the required threshold | Not ready; an older favorable measurement does not override it. |
+| The latest severity evidence is stale or has conflicting same-day values | Insufficient information; recency or conflict is explained. |
+| A policy needs two treatments, but the same medication appears twice | The two-treatment prerequisite is not satisfied. |
+| A treatment is too short or has a nonqualifying documented outcome | That treatment does not count as a qualifying trial. |
+| The outcome of a required treatment trial is unresolved | The trial is not treated as a documented failure or intolerance. |
+| The request falls outside the selected policy's scope | The request is not reported as ready under that policy. |
+| Dates, patient links or required measurements are invalid | Assessment cannot be completed; invalid evidence is flagged. |
+| Terminology status or a supported mapping has not been independently verified | The limitation remains visible and no verification claim is made. |
+| Equivalent evidence is reassessed under the same policy version and date | The business outcome is reproducible. |
+| A reduced-information copy is prepared | The source is unchanged, excluded information is absent, and limitations are disclosed for privacy review. |
+| A report is reviewed by the intended nontechnical user | The user can explain the outcome and the next appropriate review action. |
+| Assessment occurs without an external network connection | Supported local checks complete without transmitting patient information. |
+
+## 8. Business evaluation measures
+
+Before a live pilot, the clinic must agree on a baseline, target and review method
+for the outcomes it wants to assess. Candidate measures include:
+
+- Requests returned because required chart evidence was missing or inconsistent.
+- Staff time spent gathering, reviewing and correcting preparation evidence.
+- Time between identifying a missing item and resolving it in the chart.
+- Readiness findings that reviewers can trace to the applicable prerequisite.
+- Reports that intended users can interpret without technical assistance.
+- Differences between automated findings and independent policy review.
+
+No reduction in turnaround time, financial savings, insurer acceptance rate or
+subsecond response-time target is claimed without an agreed measurement and
+supporting evidence.
+
+## 9. Ownership and approval
+
+Clinical policy reviewers approve the policy content and its interpretation.
+Clinical staff remain responsible for the underlying chart facts and treatment
+decisions. Privacy reviewers decide whether an information-sharing copy is
+appropriate for its intended use. Clinic management approves the operational
+workflow and pilot success measures.
+
+Changes to supported evidence, policy meaning, report interpretation, information
+sharing or external integration require review by the relevant business owners
+before use. Software readiness does not replace their approval.
+
+## 10. Business glossary
+
+| Term | Meaning in this document |
+| --- | --- |
+| Prior authorization | An insurer's review process for a requested treatment or service. |
+| Readiness check | A review of supplied evidence against selected prerequisites before submission. |
+| Step therapy | A policy requirement to document specified prior treatments before a requested therapy is considered. |
+| BSA | The percentage of body surface area affected by the condition. |
+| PASI | Psoriasis Area and Severity Index, a measure used to describe psoriasis severity. |
+| EASI | Eczema Area and Severity Index, a measure used to describe eczema severity. |
+| IGA | Investigator Global Assessment; the supported scale must be identified for each assessment. |
+| EMR | The clinic's electronic medical record system. |
+| FHIR | A healthcare information exchange standard used to organize clinical records for interoperability. |
+| Terminology verification | Checking a clinical code or measurement mapping against the approved source within the declared scope. |
+| Synthetic example | An entirely invented record used for demonstration or evaluation. |
