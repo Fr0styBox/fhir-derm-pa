@@ -278,6 +278,12 @@ synthetic cases and policies. It makes no network calls. Results depend on your
 hardware, Python build and installed packages, so treat them as
 environment-specific measurements, not as a latency guarantee.
 
+Validation uses the matching committed fixture for each release: the R4
+`*_bundle.json` files and R5 `*_bundle_r5.json` files. Both text and JSON reports
+identify these inputs. Invalid validation or end-to-end results abort the command
+with a nonzero exit status before any timing report is printed. The timed calls
+include this result check; no separate validation pass warms the first call.
+
 ```bash
 python scripts/benchmark_pipeline.py                     # 10 warmed samples, p95
 python scripts/benchmark_pipeline.py --iterations 25 --json

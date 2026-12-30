@@ -33,10 +33,12 @@ from pathlib import Path
 from typing import Any
 
 from fhir_derm_pa import (
+    AuditVerdict,
     BundleBuilder,
     ClinicalCaseInput,
     PolicyEngine,
     SemanticValidator,
+    ValidationReport,
     __version__,
 )
 
@@ -107,20 +109,34 @@ def measure(
     }
 
 
+def _bundle_file(version: str, r4_filename: str) -> str:
+    """Select the committed fixture for the requested FHIR release."""
+    return r4_filename if version == "R4" else f"{Path(r4_filename).stem}_r5.json"
+
+
 def _operations(version: str, name: str) -> dict[str, Callable[[], object]]:
     _, case_file, bundle_file, policy_file = next(row for row in INPUTS if row[0] == name)
     case = ClinicalCaseInput.model_validate_json((SAMPLES / case_file).read_text(encoding="utf-8"))
-    bundle = json.loads((SAMPLES / bundle_file).read_text(encoding="utf-8"))
+    bundle = json.loads((SAMPLES / _bundle_file(version, bundle_file)).read_text(encoding="utf-8"))
     builder = BundleBuilder(version)
     validator = SemanticValidator(version)
     engine = PolicyEngine.from_yaml(POLICIES / policy_file)
 
-    def end_to_end() -> object:
-        return engine.evaluate_bundle(builder.build(case), SemanticValidator(version))
+    def validate() -> ValidationReport:
+        report = validator.validate(bundle)
+        if not report.valid:
+            raise ValueError(f"{version} / {name}: committed bundle failed validation")
+        return report
+
+    def end_to_end() -> AuditVerdict:
+        verdict = engine.evaluate_bundle(builder.build(case), SemanticValidator(version))
+        if verdict.status == "invalid":
+            raise ValueError(f"{version} / {name}: end-to-end evaluation returned invalid")
+        return verdict
 
     return {
         "build": lambda: builder.build(case),
-        "validate": lambda: validator.validate(bundle),
+        "validate": validate,
         "policy": lambda: engine.evaluate(case),
         "end_to_end": end_to_end,
     }
@@ -168,7 +184,10 @@ def run_benchmark(
         },
         "inputs": {
             "cases": [f"data/sample/{row[1]}" for row in INPUTS],
-            "bundles": [f"data/sample/{row[2]}" for row in INPUTS],
+            "bundles": {
+                version: [f"data/sample/{_bundle_file(version, row[2])}" for row in INPUTS]
+                for version in VERSIONS
+            },
             "policies": [f"policies/{row[3]}" for row in INPUTS],
         },
         "definitions": DEFINITIONS,
@@ -196,6 +215,8 @@ def format_text(report: dict[str, Any]) -> str:
         + " and "
         + ", ".join(report["inputs"]["policies"]),
     ]
+    for version in VERSIONS:
+        lines.append(f"{version} bundles: " + ", ".join(report["inputs"]["bundles"][version]))
     for version in VERSIONS:
         for name, _, _, _ in INPUTS:
             lines.append("")

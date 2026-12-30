@@ -5,10 +5,13 @@ import importlib.util
 import json
 import math
 import platform
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 from types import ModuleType
+
+import pytest
 
 import fhir_derm_pa
 
@@ -49,6 +52,13 @@ def test_benchmark_json_smoke():
         "synthetic_psoriasis_case.json",
         "synthetic_atopic_derm_case.json",
     ]
+    assert report["inputs"]["bundles"] == {
+        version: [
+            f"data/sample/synthetic_{name}_bundle{suffix}.json"
+            for name in ("psoriasis", "atopic_derm")
+        ]
+        for version, suffix in (("R4", ""), ("R5", "_r5"))
+    }
     for version in ("R4", "R5"):
         assert set(report["results"][version]) == {"psoriasis", "atopic_derm"}
         for case in ("psoriasis", "atopic_derm"):
@@ -60,6 +70,47 @@ def test_benchmark_json_smoke():
                     value = metric[key]
                     assert isinstance(value, (int, float))
                     assert math.isfinite(value) and value >= 0
+
+
+@pytest.mark.parametrize("version", ["R4", "R5"])
+@pytest.mark.parametrize("name", ["psoriasis", "atopic_derm"])
+def test_benchmark_operations_use_valid_versioned_fixtures(version, name):
+    operations = _load_script()._operations(version, name)
+    report = operations["validate"]()
+    assert report.fhir_version == version
+    assert report.valid, report.issues
+    assert operations["end_to_end"]().status == "ready"
+
+
+def test_benchmark_rejects_mismatched_fixture_without_printing_timings(
+    tmp_path, monkeypatch, capsys
+):
+    module = _load_script()
+    shutil.copytree(module.SAMPLES, tmp_path / "samples")
+    monkeypatch.setattr(module, "SAMPLES", tmp_path / "samples")
+    shutil.copyfile(
+        module.SAMPLES / "synthetic_psoriasis_bundle.json",
+        module.SAMPLES / "synthetic_psoriasis_bundle_r5.json",
+    )
+    with pytest.raises(SystemExit) as exc:
+        module.main(["--iterations", "1", "--warmup", "0", "--json"])
+    assert exc.value.code == 2
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert "R5 / psoriasis: committed bundle failed validation" in output.err
+
+
+def test_benchmark_rejects_invalid_end_to_end_result(monkeypatch):
+    module = _load_script()
+    monkeypatch.setattr(
+        module.PolicyEngine,
+        "evaluate_bundle",
+        lambda *args: fhir_derm_pa.AuditVerdict(
+            policy_id="synthetic", policy_version="1", status="invalid"
+        ),
+    )
+    with pytest.raises(ValueError, match="end-to-end evaluation returned invalid"):
+        module._operations("R5", "psoriasis")["end_to_end"]()
 
 
 def test_benchmark_text_smoke():
